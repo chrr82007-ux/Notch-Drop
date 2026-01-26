@@ -1,4 +1,5 @@
 const { app, BrowserWindow, ipcMain, screen, shell, Tray, Menu, clipboard } = require('electron');
+if (require('electron-squirrel-startup')) app.quit();
 const path = require('path');
 const { spawn } = require('child_process');
 
