@@ -353,6 +353,19 @@ function setupIPC() {
         return res.filePaths[0] || null;
     });
     ipcMain.handle('get-file-icon', async (_, path) => { try { return (await app.getFileIcon(path)).toDataURL(); } catch (e) { return null; } });
+
+    ipcMain.handle('take-screenshot', () => require('child_process').exec('snippingtool'));
+
+    ipcMain.on('ondragstart', (event, filePath) => {
+        let dragIcon = path.join(__dirname, '../assets/icon.png');
+        if (app.isPackaged) {
+             dragIcon = path.join(process.resourcesPath, 'icon.png');
+        }
+        event.sender.startDrag({
+            file: filePath,
+            icon: dragIcon
+        });
+    });
 }
 
 app.whenReady().then(() => { setupIPC(); createTray(); createWindow(); });

@@ -7,7 +7,8 @@ module.exports = {
       unpack: "**/*.ps1"
     },
     extraResource: [
-      './electron/media.ps1'
+      './electron/media.ps1',
+      './assets/icon.png'
     ]
   },
   rebuildConfig: {},
