@@ -3,6 +3,7 @@ import { useState, useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import Dropdown from './ui/Dropdown'
 
 // --- Store ---
 const OPENAI_API_URL = 'https://api.openai.com/v1/chat/completions'
@@ -258,12 +259,14 @@ export default function AiView() {
     return (
         <div style={{ display: 'flex', flexDirection: 'column', height: 450, position: 'relative' }}>
             {/* Header */}
+            {/* Header */}
             <div style={{
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 padding: '0 8px 12px',
-                borderBottom: '1px solid rgba(255,255,255,0.1)'
+                borderBottom: '1px solid rgba(255,255,255,0.1)',
+                zIndex: 50 // Ensure dropdowns float over content
             }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                     <div style={{ display: 'flex', gap: 4, background: 'rgba(255,255,255,0.1)', padding: 2, borderRadius: 8 }}>
@@ -273,7 +276,7 @@ export default function AiView() {
                                 background: mode === 'web' ? 'rgba(255,255,255,0.2)' : 'transparent',
                                 border: 'none',
                                 borderRadius: 6,
-                                padding: '4px 8px',
+                                padding: '4px 10px',
                                 color: 'white',
                                 fontSize: 12,
                                 cursor: 'pointer',
@@ -288,7 +291,7 @@ export default function AiView() {
                                 background: mode === 'api' ? 'rgba(255,255,255,0.2)' : 'transparent',
                                 border: 'none',
                                 borderRadius: 6,
-                                padding: '4px 8px',
+                                padding: '4px 10px',
                                 color: 'white',
                                 fontSize: 12,
                                 cursor: 'pointer',
@@ -301,42 +304,32 @@ export default function AiView() {
                 </div>
 
                 {mode === 'web' ? (
-                    <div style={{ display: 'flex', gap: 6 }}>
-                        <select
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                        <Dropdown
+                            options={[
+                                { value: 'gemini', label: 'Gemini' },
+                                { value: 'chatgpt', label: 'ChatGPT' },
+                                { value: 'claude', label: 'Claude' },
+                                { value: 'deepseek', label: 'DeepSeek' }
+                            ]}
                             value={webService}
-                            onChange={(e) => setWebService(e.target.value as WebService)}
-                            style={{
-                                background: 'rgba(0,0,0,0.3)',
-                                border: '1px solid rgba(255,255,255,0.1)',
-                                color: 'white',
-                                borderRadius: 6,
-                                padding: '2px 8px',
-                                fontSize: 11,
-                                outline: 'none'
-                            }}
-                        >
-                            <option value="gemini">Gemini</option>
-                            <option value="chatgpt">ChatGPT</option>
-                            <option value="claude">Claude</option>
-                            <option value="deepseek">DeepSeek</option>
-                        </select>
+                            onChange={(val) => setWebService(val as WebService)}
+                            width={100}
+                        />
 
                         {!isLoggedIn[webService] && (
                             <>
                                 <button
                                     onClick={() => window.electronAPI.openExternal(activeConfig.url)}
-                                    title="Open in Chrome/Brave (System Browser)"
+                                    title="Open in System Browser"
                                     style={{
                                         background: 'rgba(255,255,255,0.1)',
                                         border: '1px solid rgba(255,255,255,0.1)',
-                                        borderRadius: 6,
-                                        padding: '4px 8px',
+                                        borderRadius: 8,
+                                        padding: '6px 10px',
                                         color: 'white',
-                                        fontSize: 10,
+                                        fontSize: 11,
                                         cursor: 'pointer',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center'
                                     }}
                                 >
                                     Browser
@@ -344,18 +337,15 @@ export default function AiView() {
 
                                 <button
                                     onClick={() => window.electronAPI.openAuthWindow(activeConfig.url)}
-                                    title="Sign In In-App (Syncs with Notch)"
+                                    title="Sign In In-App"
                                     style={{
                                         background: 'rgba(10, 132, 255, 0.3)',
                                         border: '1px solid rgba(10, 132, 255, 0.5)',
-                                        borderRadius: 6,
-                                        padding: '4px 8px',
+                                        borderRadius: 8,
+                                        padding: '6px 10px',
                                         color: 'white',
-                                        fontSize: 10,
+                                        fontSize: 11,
                                         cursor: 'pointer',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center'
                                     }}
                                 >
                                     Log In
@@ -364,45 +354,41 @@ export default function AiView() {
                         )}
                     </div>
                 ) : (
-                    <div style={{ display: 'flex', gap: 8 }}>
-                        <select
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                        <Dropdown
+                            options={[
+                                { value: 'openai', label: 'OpenAI' },
+                                { value: 'gemini', label: 'Gemini' }
+                            ]}
                             value={provider}
-                            onChange={(e) => setProvider(e.target.value as 'openai' | 'gemini')}
-                            style={{
-                                background: 'rgba(0,0,0,0.3)',
-                                border: '1px solid rgba(255,255,255,0.1)',
-                                color: 'white',
-                                borderRadius: 6,
-                                padding: '2px 8px',
-                                fontSize: 12,
-                                outline: 'none'
-                            }}
-                        >
-                            <option value="openai">OpenAI</option>
-                            <option value="gemini">Gemini</option>
-                        </select>
+                            onChange={(val) => setProvider(val as 'openai' | 'gemini')}
+                            width={100}
+                        />
 
-                        <select
+                        <Dropdown
+                            options={[
+                                { value: 'professional', label: 'Professional' },
+                                { value: 'friendly', label: 'Friendly' },
+                                { value: 'casual', label: 'Casual' }
+                            ]}
                             value={personality}
-                            onChange={(e) => setPersonality(e.target.value as PersonalityKey)}
-                            style={{
-                                background: 'rgba(0,0,0,0.3)',
-                                border: '1px solid rgba(255,255,255,0.1)',
-                                color: 'white',
-                                borderRadius: 6,
-                                padding: '2px 8px',
-                                fontSize: 12,
-                                outline: 'none'
-                            }}
-                        >
-                            <option value="professional">Pro</option>
-                            <option value="friendly">Friendly</option>
-                            <option value="casual">Casual</option>
-                        </select>
+                            onChange={(val) => setPersonality(val as PersonalityKey)}
+                            width={110}
+                        />
 
                         <button
                             onClick={clearMessages}
-                            style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, color: 'rgba(255,255,255,0.5)' }}
+                            style={{
+                                background: 'transparent',
+                                border: 'none',
+                                cursor: 'pointer',
+                                fontSize: 12,
+                                padding: '0 4px',
+                                color: 'rgba(255,255,255,0.5)',
+                                transition: 'color 0.2s'
+                            }}
+                            onMouseEnter={(e) => e.currentTarget.style.color = 'white'}
+                            onMouseLeave={(e) => e.currentTarget.style.color = 'rgba(255,255,255,0.5)'}
                         >
                             Clear
                         </button>

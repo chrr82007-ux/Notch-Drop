@@ -137,7 +137,7 @@ function WidgetMenu({ onToggleWidget, isWidgetActive, onToggle, isExpanded }: Wi
         onToggle?.(isOpen)
     }, [isOpen, onToggle])
 
-    const widgetTypes: WidgetType[] = ['music', 'calendar', 'weather', 'cpu', 'clock', 'shortcuts', 'tasks', 'actions', 'note', 'launcher', 'focus', 'timer']
+    const widgetTypes: WidgetType[] = ['music', 'calendar', 'cpu', 'clock', 'shortcuts', 'tasks', 'actions', 'note', 'launcher', 'focus', 'timer']
 
     return (
         <div style={{ position: 'relative' }}>

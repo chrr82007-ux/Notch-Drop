@@ -21,7 +21,6 @@ import { useWidgetStore, useThemeStore, WidgetItem, WidgetType } from '../stores
 
 import MusicWidget from './widgets/MusicWidget'
 import CalendarWidget from './widgets/CalendarWidget'
-import WeatherWidget from './widgets/WeatherWidget'
 import CpuWidget from './widgets/CpuWidget'
 import ClockWidget from './widgets/ClockWidget'
 import ShortcutsWidget from './widgets/ShortcutsWidget'
@@ -31,12 +30,12 @@ import NoteWidget from './widgets/NoteWidget'
 import LauncherWidget from './widgets/LauncherWidget'
 import FocusWidget from './widgets/FocusWidget'
 import TimerWidget from './widgets/TimerWidget'
+import PluginWidget from './widgets/PluginWidget'
 
 // Widget Mapping
 const widgetComponents: Record<WidgetType, React.ComponentType<any>> = {
     music: MusicWidget,
     calendar: CalendarWidget,
-    weather: WeatherWidget,
     cpu: CpuWidget,
     clock: ClockWidget,
     shortcuts: ShortcutsWidget,
@@ -46,6 +45,7 @@ const widgetComponents: Record<WidgetType, React.ComponentType<any>> = {
     launcher: LauncherWidget,
     focus: FocusWidget,
     timer: TimerWidget,
+    'external-plugin': PluginWidget,
     empty: () => <div className="glass-light" style={{ width: '100%', height: '100%', borderRadius: 20 }} />
 }
 
@@ -259,6 +259,7 @@ export default function HomeView() {
                             // If it's a spacer, use specific styling (invisible but taking up space)
                             const isSpacer = item.type === 'empty'
 
+                            console.log('[HomeView] Rendering:', item.type, item.id)
                             return (
                                 <SortableWidget
                                     key={item.id}
@@ -266,7 +267,12 @@ export default function HomeView() {
                                     width={width}
                                     height={height}
                                     isDragging={activeId === item.id}
-                                    onSizeToggle={() => !isSpacer && handleSizeToggle(item.id, item.type)}
+                                    onSizeToggle={() => {
+                                        if (isSpacer) return
+                                        // For Tasks, don't toggle on double click - handle internally
+                                        if (item.type === 'tasks') return
+                                        handleSizeToggle(item.id, item.type)
+                                    }}
                                     onContextMenu={(x, y) => !isSpacer && handleContextMenu(x, y, item.id)}
                                 />
                             )
@@ -486,7 +492,7 @@ function SortableWidget({
                     }
                 `}</style>
 
-                <Component size={getSize(item.type)} />
+                <Component size={getSize(item.type)} id={item.id} />
             </div>
         </div>
     )

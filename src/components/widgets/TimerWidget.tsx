@@ -1,137 +1,223 @@
 import { useEffect } from 'react'
 import { useTimerStore } from '../../stores'
 
-export default function TimerWidget({ size = 'small' }: { size?: 'small' | 'medium' }) {
+
+interface TimerWidgetProps {
+    size?: 'small' | 'medium' | 'large'
+}
+
+export default function TimerWidget({ size = 'small' }: TimerWidgetProps) {
     const { timeLeft, isRunning, totalTime, tick, toggle, reset, setTime } = useTimerStore()
     const isSmall = size === 'small'
 
     useEffect(() => {
-        let timer: any
-        if (isRunning && timeLeft > 0) {
-            timer = setInterval(tick, 1000)
-        }
-        return () => clearInterval(timer)
-    }, [isRunning, timeLeft, tick])
+        const interval = setInterval(() => {
+            tick()
+        }, 1000)
+        return () => clearInterval(interval)
+    }, [tick])
 
     const formatTime = (seconds: number) => {
-        const mins = Math.floor(seconds / 60)
-        const secs = seconds % 60
-        return `${mins}:${secs.toString().padStart(2, '0')}`
+        const m = Math.floor(seconds / 60)
+        const s = seconds % 60
+        return `${m}:${s.toString().padStart(2, '0')}`
     }
 
-    const progress = (timeLeft / (totalTime || 1)) * 100
+    const progress = totalTime > 0 ? (timeLeft / totalTime) * 100 : 0
+    const radius = isSmall ? 28 : 32
+    const circumference = 2 * Math.PI * radius
+    const strokeDashoffset = circumference * ((100 - progress) / 100)
+
+    // Preset times in minutes
+    const presets = [1, 5, 10, 15, 25, 30]
 
     return (
-        <div
-            className="widget-card"
-            style={{
-                height: '100%',
+        <div className="widget-card" style={{
+            display: 'flex',
+            flexDirection: isSmall ? 'column' : 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            height: '100%',
+            padding: 0,
+            overflow: 'hidden',
+            fontFamily: '"SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+        }}>
+            {/* Timer Display Section */}
+            <div style={{
+                flex: isSmall ? 1 : '0 0 140px',
+                width: isSmall ? '100%' : 140,
                 display: 'flex',
                 flexDirection: 'column',
-                justifyContent: 'center',
                 alignItems: 'center',
-                padding: isSmall ? 8 : 16,
-                gap: 8,
+                justifyContent: 'center',
+                height: '100%',
                 position: 'relative',
-                background: 'rgba(255, 255, 255, 0.05)',
-                cursor: 'default'
-            }}
-        >
-            {/* Background Circle */}
-            <div style={{
-                position: 'absolute',
-                width: isSmall ? 80 : 100,
-                height: isSmall ? 80 : 100,
-                borderRadius: '50%',
-                border: '4px solid rgba(255,255,255,0.05)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
+                borderRight: isSmall ? 'none' : '1px solid rgba(255,255,255,0.05)'
             }}>
-                {/* Progress SVG */}
-                <svg style={{ position: 'absolute', transform: 'rotate(-90deg)', width: '100%', height: '100%' }}>
-                    <circle
-                        cx={isSmall ? 40 : 50}
-                        cy={isSmall ? 40 : 50}
-                        r={isSmall ? 36 : 46}
-                        fill="none"
-                        stroke="#0a84ff"
-                        strokeWidth="4"
-                        strokeDasharray={isSmall ? 226 : 289}
-                        strokeDashoffset={isSmall ? (226 - (226 * progress) / 100) : (289 - (289 * progress) / 100)}
-                        strokeLinecap="round"
-                        style={{ transition: 'stroke-dashoffset 1s linear' }}
-                    />
-                </svg>
-
-                <div style={{
-                    fontSize: isSmall ? 18 : 24,
-                    fontWeight: 700,
-                    fontFamily: 'monospace',
-                    color: 'white',
-                    zIndex: 2
-                }}>
-                    {formatTime(timeLeft)}
-                </div>
-            </div>
-
-            <div style={{
-                marginTop: isSmall ? 90 : 110,
-                display: 'flex',
-                gap: 8,
-                zIndex: 3
-            }}>
-                <button
-                    onClick={toggle}
-                    style={{
-                        background: isRunning ? 'rgba(255,59,48,0.2)' : 'rgba(50,215,75,0.2)',
-                        color: isRunning ? '#ff3b30' : '#32d74b',
-                        border: 'none',
-                        borderRadius: 8,
-                        padding: '4px 12px',
-                        fontSize: 11,
-                        fontWeight: 600,
-                        cursor: 'pointer'
-                    }}
-                >
-                    {isRunning ? 'Pause' : 'Start'}
-                </button>
-                <button
-                    onClick={() => reset()}
-                    style={{
-                        background: 'rgba(255,255,255,0.1)',
-                        color: 'white',
-                        border: 'none',
-                        borderRadius: 8,
-                        padding: '4px 8px',
-                        fontSize: 11,
-                        cursor: 'pointer'
-                    }}
-                >
-                    Reset
-                </button>
-            </div>
-
-            {/* Fast preset buttons if medium */}
-            {!isSmall && (
-                <div style={{ display: 'flex', gap: 4, marginTop: 4 }}>
-                    {[1, 5, 10].map(m => (
-                        <button
-                            key={m}
-                            onClick={() => setTime(m * 60)}
+                <div style={{ position: 'relative', width: radius * 2 + 8, height: radius * 2 + 8 }}>
+                    {/* Background Track */}
+                    <svg width="100%" height="100%" style={{ transform: 'rotate(-90deg)', overflow: 'visible' }}>
+                        <circle
+                            cx="50%"
+                            cy="50%"
+                            r={radius}
+                            fill="none"
+                            stroke="rgba(255,255,255,0.1)"
+                            strokeWidth="6"
+                            strokeLinecap="round"
+                        />
+                        {/* Progress Path */}
+                        <circle
+                            cx="50%"
+                            cy="50%"
+                            r={radius}
+                            fill="none"
+                            stroke={timeLeft <= 10 ? '#ff453a' : '#0a84ff'}
+                            strokeWidth="6"
+                            strokeDasharray={circumference}
+                            strokeDashoffset={strokeDashoffset}
+                            strokeLinecap="round"
                             style={{
-                                background: 'transparent',
-                                border: '1px solid rgba(255,255,255,0.1)',
-                                color: 'rgba(255,255,255,0.5)',
-                                borderRadius: 4,
-                                padding: '2px 4px',
-                                fontSize: 9,
-                                cursor: 'pointer'
+                                transition: 'stroke-dashoffset 1s linear, stroke 0.3s ease',
+                                filter: 'drop-shadow(0 0 4px rgba(10, 132, 255, 0.5))'
+                            }}
+                        />
+                    </svg>
+
+                    {/* Time Center */}
+                    <div style={{
+                        position: 'absolute',
+                        top: 0, left: 0, width: '100%', height: '100%',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        flexDirection: 'column'
+                    }}>
+                        <span style={{
+                            fontSize: isSmall ? 18 : 22,
+                            fontWeight: 700,
+                            fontVariantNumeric: 'tabular-nums',
+                            color: 'white',
+                            lineHeight: 1,
+                            letterSpacing: -0.5
+                        }}>
+                            {formatTime(timeLeft)}
+                        </span>
+                        {!isRunning && timeLeft !== totalTime && (
+                            <span style={{ fontSize: 9, color: 'rgba(255,255,255,0.4)', marginTop: 2, fontWeight: 600 }}>PAUSED</span>
+                        )}
+                    </div>
+                </div>
+
+                {/* Main Controls (Play/Pause) positioned under circle for Small */}
+                {isSmall && (
+                    <div style={{ marginTop: 12, display: 'flex', gap: 8 }}>
+                        <button
+                            onClick={toggle}
+                            style={{
+                                width: 32, height: 32, borderRadius: 10, border: 'none',
+                                background: isRunning ? 'rgba(255, 69, 58, 0.2)' : 'rgba(10, 132, 255, 0.2)',
+                                color: isRunning ? '#ff453a' : '#0a84ff',
+                                display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer'
                             }}
                         >
-                            {m}m
+                            {isRunning ? '⏸' : '▶'}
                         </button>
-                    ))}
+                        <button
+                            onClick={() => reset()}
+                            style={{
+                                width: 32, height: 32, borderRadius: 10, border: 'none',
+                                background: 'rgba(255,255,255,0.1)', color: 'white',
+                                display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer'
+                            }}
+                        >
+                            ↺
+                        </button>
+                    </div>
+                )}
+            </div>
+
+            {/* Right Side Controls (For Medium/Large) */}
+            {!isSmall && (
+                <div style={{
+                    flex: 1,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    padding: '12px 16px 12px 0',
+                    gap: 12,
+                    height: '100%',
+                    justifyContent: 'center'
+                }}>
+                    {/* Presets Grid */}
+                    <div style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(3, 1fr)',
+                        gap: 6,
+                        width: '100%'
+                    }}>
+                        {presets.map(min => (
+                            <button
+                                key={min}
+                                onClick={() => setTime(min * 60)}
+                                style={{
+                                    background: totalTime === min * 60 ? 'rgba(10, 132, 255, 0.2)' : 'rgba(255,255,255,0.05)',
+                                    border: totalTime === min * 60 ? '1px solid rgba(10, 132, 255, 0.5)' : '1px solid transparent',
+                                    color: totalTime === min * 60 ? '#0a84ff' : 'rgba(255,255,255,0.6)',
+                                    borderRadius: 8,
+                                    padding: '6px 0',
+                                    fontSize: 11,
+                                    fontWeight: 500,
+                                    cursor: 'pointer',
+                                    transition: 'all 0.2s'
+                                }}
+                            >
+                                {min}m
+                            </button>
+                        ))}
+                    </div>
+
+                    {/* Action Bar */}
+                    <div style={{ display: 'flex', gap: 8, width: '100%' }}>
+                        <button
+                            onClick={toggle}
+                            style={{
+                                flex: 2,
+                                height: 32,
+                                borderRadius: 8,
+                                border: 'none',
+                                background: isRunning ? '#ff453a' : '#0a84ff',
+                                color: 'white',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: 6,
+                                cursor: 'pointer',
+                                fontSize: 12,
+                                fontWeight: 600,
+                                boxShadow: isRunning ? '0 2px 8px rgba(255, 69, 58, 0.4)' : '0 2px 8px rgba(10, 132, 255, 0.4)'
+                            }}
+                        >
+                            <span>{isRunning ? 'Pause' : 'Start'}</span>
+                            {/* ^ Typo fix: "Scan" -> "Stop" or "Pause"? Usually Pause. "Scan" is weird. Let's start with Pause */}
+                            <span style={{ fontSize: 10 }}>{isRunning ? '⏸' : '▶'}</span>
+                        </button>
+                        <button
+                            onClick={() => reset()}
+                            style={{
+                                flex: 1,
+                                height: 32,
+                                borderRadius: 8,
+                                border: 'none',
+                                background: 'rgba(255,255,255,0.1)',
+                                color: 'rgba(255,255,255,0.8)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                cursor: 'pointer',
+                                fontSize: 14
+                            }}
+                        >
+                            ↺
+                        </button>
+                    </div>
                 </div>
             )}
         </div>

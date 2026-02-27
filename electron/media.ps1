@@ -1,4 +1,4 @@
-# Media Controller for NotchDrop
+# Media Controller for Windrop
 # Uses Windows.Media.Control to get media info from Spotify, etc.
 
 # Load WinRT types properly
@@ -20,7 +20,7 @@ function Await-Task {
     return $task.Result
 }
 
-$cmdPath = [System.IO.Path]::Combine($env:TEMP, "notch-media-cmd.json")
+$cmdPath = [System.IO.Path]::Combine($env:TEMP, "windrop-media-cmd.json")
 
 try {
     # Get session manager

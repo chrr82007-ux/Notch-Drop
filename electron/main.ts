@@ -1,5 +1,5 @@
 // Use CommonJS require for Electron modules (required by vite-plugin-electron)
-const { app, BrowserWindow, ipcMain, screen, shell } = require('electron')
+const { app, BrowserWindow, ipcMain, screen, shell, Notification } = require('electron')
 const path = require('path')
 
 const VITE_DEV_SERVER_URL = process.env['VITE_DEV_SERVER_URL']
@@ -183,6 +183,10 @@ function setupIPC() {
     ipcMain.handle('take-screenshot', () => {
         const { exec } = require('child_process')
         exec('snippingtool')
+    })
+
+    ipcMain.handle('send-notification', (_event: any, { title, body }: { title: string, body: string }) => {
+        new Notification({ title, body }).show()
     })
 }
 

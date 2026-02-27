@@ -3,6 +3,9 @@ if (require('electron-squirrel-startup')) app.quit();
 const path = require('path');
 const { spawn } = require('child_process');
 
+// IMPORTANT: Set AUMID for Windows Notifications
+app.setAppUserModelId('com.windrop.app');
+
 // --- THE "GOOGLE BYPASS" STEALTH CONFIG ---
 app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled');
 app.commandLine.appendSwitch('disable-features', 'UserAgentClientHint');
@@ -14,7 +17,7 @@ const RENDERER_DIST = path.join(__dirname, '../dist');
 const fs = require('fs');
 const os = require('os');
 const desktopDir = path.join(os.homedir(), 'OneDrive', 'Desktop');
-const logPath = path.join(desktopDir, 'notch_debug.log');
+const logPath = path.join(desktopDir, 'windrop_debug.log');
 
 function log(message) {
     try {
@@ -47,14 +50,14 @@ function createTray() {
     const iconPath = path.join(__dirname, '../assets/icon.png');
     tray = new Tray(iconPath);
     const contextMenu = Menu.buildFromTemplate([
-        { label: 'NotchDrop', enabled: false },
+        { label: 'Windrop', enabled: false },
         { type: 'separator' },
         { label: 'Show Notch', click: () => { if (win) win.show(); } },
         { label: 'Hide Notch', click: () => { if (win) win.hide(); } },
         { type: 'separator' },
         { label: 'Quit', click: () => app.quit() }
     ]);
-    tray.setToolTip('NotchDrop for Windows');
+    tray.setToolTip('Windrop for Windows');
     tray.setContextMenu(contextMenu);
     tray.on('click', () => {
         if (win) {
@@ -353,6 +356,153 @@ function setupIPC() {
         return res.filePaths[0] || null;
     });
     ipcMain.handle('get-file-icon', async (_, path) => { try { return (await app.getFileIcon(path)).toDataURL(); } catch (e) { return null; } });
+
+    ipcMain.on('media-command', (event, { command, value }) => {
+        const cmdPath = path.join(os.tmpdir(), "windrop-media-cmd.json");
+        try {
+            fs.writeFileSync(cmdPath, JSON.stringify({ command, value }));
+        } catch (e) {
+            console.error("Failed to write media command:", e);
+        }
+    });
+    ipcMain.handle('send-notification', (_, { title, body }) => {
+        console.log(`[Notification] Request received: ${title} - ${body}`);
+        try {
+            // Method 1: Native Notification
+            const { Notification } = require('electron');
+            if (Notification.isSupported()) {
+                console.log('[Notification] Native notifications supported, attempting show...');
+                const n = new Notification({
+                    title,
+                    body,
+                    icon: path.join(__dirname, '../assets/icon.png'),
+                    silent: false
+                });
+                n.show();
+                n.on('failed', (e) => console.error('[Notification] Failed event:', e));
+            } else {
+                console.warn('[Notification] Native notifications NOT supported');
+            }
+
+            // Method 2: Tray Balloon (Fallback for Windows Dev Mode)
+            if (tray) {
+                console.log('[Notification] Attempting Tray Balloon...');
+                tray.displayBalloon({
+                    title,
+                    content: body,
+                    icon: path.join(__dirname, '../assets/icon.png')
+                });
+            }
+        } catch (e) {
+            console.error('[Notification] Error:', e);
+        }
+    });
+
+    // --- PLUGIN SYSTEM ---
+    const pluginsDir = path.join(os.homedir(), 'Documents', 'Windrop', 'Plugins');
+
+    // Ensure directory exists
+    ipcMain.handle('ensure-plugins-dir', async () => {
+        if (!fs.existsSync(pluginsDir)) fs.mkdirSync(pluginsDir, { recursive: true });
+        return pluginsDir;
+    });
+
+    // Get installed plugins
+    ipcMain.handle('get-plugins', async () => {
+        if (!fs.existsSync(pluginsDir)) return [];
+        const entries = fs.readdirSync(pluginsDir, { withFileTypes: true });
+        const plugins = [];
+
+        for (const entry of entries) {
+            if (entry.isDirectory()) {
+                const manifestPath = path.join(pluginsDir, entry.name, 'manifest.json');
+                if (fs.existsSync(manifestPath)) {
+                    try {
+                        const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+                        plugins.push({
+                            ...manifest,
+                            id: manifest.id || entry.name, // Fallback ID
+                            path: path.join(pluginsDir, entry.name),
+                            folderName: entry.name
+                        });
+                    } catch (e) {
+                        console.error(`Failed to parse plugin ${entry.name}:`, e);
+                    }
+                }
+            }
+        }
+        return plugins;
+    });
+
+    // Install Plugin (Drag & Drop)
+    ipcMain.handle('install-plugin', async (_, sourcePath) => {
+        try {
+            // Check for manifest in source
+            const manifestPath = path.join(sourcePath, 'manifest.json');
+            if (!fs.existsSync(manifestPath)) {
+                return { success: false, error: 'Invalid plugin: manifest.json missing' };
+            }
+
+            const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+            const folderName = manifest.id || path.basename(sourcePath);
+            const destPath = path.join(pluginsDir, folderName);
+
+            // Copy recursively
+            // Using a simple recursive copy function since fs.cpSync is Node 16.7+ (Electron should have it but just to be safe/simple)
+            if (fs.existsSync(destPath)) {
+                fs.rmSync(destPath, { recursive: true, force: true });
+            }
+
+            // fs.cpSync comes with Electron's Node version usually
+            fs.cpSync(sourcePath, destPath, { recursive: true });
+
+            return { success: true };
+        } catch (e) {
+            console.error('Install plugin error:', e);
+            return { success: false, error: e.message };
+        }
+    });
+
+    // Delete Plugin
+    ipcMain.handle('delete-plugin', async (_, folderName) => {
+        try {
+            // Security check: ensure no traversal
+            const safeName = path.basename(folderName);
+            const targetPath = path.join(pluginsDir, safeName);
+
+            if (!targetPath.startsWith(pluginsDir)) {
+                return { success: false, error: 'Invalid path' };
+            }
+
+            if (fs.existsSync(targetPath)) {
+                fs.rmSync(targetPath, { recursive: true, force: true });
+                return { success: true };
+            }
+            return { success: false, error: 'Plugin not found' };
+        } catch (e) {
+            console.error('Delete plugin error:', e);
+            return { success: false, error: e.message };
+        }
+    });
+
+    // Open Plugin Settings
+    ipcMain.handle('open-plugin-settings', async (_, { settingsPath, pluginName }) => {
+        const settingsWin = new BrowserWindow({
+            width: 400,
+            height: 600,
+            autoHideMenuBar: true,
+            title: `${pluginName} Settings`,
+            webPreferences: {
+                nodeIntegration: false,
+                contextIsolation: true,
+                preload: path.join(__dirname, 'preload.js') // Reuse preload for now, or make a specific one
+            }
+        });
+        // Determine if it's a file path or URL. It's likely a file path from the plugin folder.
+        // If it's relative, we need the full path. The frontend should typically pass the full path or we resolve it here.
+        // Let's assume frontend sends full file path.
+        settingsWin.loadURL(`file://${settingsPath}`);
+    });
 }
 
 app.whenReady().then(() => { setupIPC(); createTray(); createWindow(); });

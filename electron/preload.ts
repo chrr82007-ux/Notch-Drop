@@ -25,7 +25,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
     onMouseLeftNotch: (callback: () => void) => {
         ipcRenderer.on('mouse-left-notch', () => callback())
-    }
+    },
+    sendNotification: (options: { title: string, body: string }) => ipcRenderer.invoke('send-notification', options)
 })
 
 // Type declaration for the window object

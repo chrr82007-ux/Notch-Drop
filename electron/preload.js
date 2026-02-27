@@ -26,10 +26,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
     recordScreen: () => ipcRenderer.invoke('record-screen'),
     triggerHotkey: (keys) => ipcRenderer.invoke('trigger-hotkey', keys),
 
-    // Media
+    // Media control APIs
     onMediaUpdate: (callback) => {
-        ipcRenderer.on('media-update', (_event, value) => callback(value));
+        ipcRenderer.on('media-update', (_, data) => callback(data));
     },
+    sendMediaCommand: (command, value) => ipcRenderer.invoke('send-media-command', command, value),
+
+    // Plugin System
+    ensurePluginsDir: () => ipcRenderer.invoke('ensure-plugins-dir'),
+    getPlugins: () => ipcRenderer.invoke('get-plugins'),
+    installPlugin: (path) => ipcRenderer.invoke('install-plugin', path),
+    deletePlugin: (folderName) => ipcRenderer.invoke('delete-plugin', folderName),
+    openPluginSettings: (settingsPath, pluginName) => ipcRenderer.invoke('open-plugin-settings', { settingsPath, pluginName }),
+
+    // Media
     onVisibilityChange: (callback) => {
         ipcRenderer.on('visibility-change', (_event, value) => callback(value));
     },

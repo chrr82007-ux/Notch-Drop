@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
 // Widget Types
-export type WidgetType = 'music' | 'calendar' | 'weather' | 'cpu' | 'clock' | 'shortcuts' | 'tasks' | 'actions' | 'empty' | 'note' | 'launcher' | 'focus' | 'timer'
+export type WidgetType = 'music' | 'calendar' | 'cpu' | 'clock' | 'shortcuts' | 'tasks' | 'actions' | 'empty' | 'note' | 'launcher' | 'focus' | 'timer' | 'external-plugin'
 export type WidgetSize = 'small' | 'medium' | 'large'
 
 export interface WidgetItem {
@@ -10,12 +10,12 @@ export interface WidgetItem {
     type: WidgetType
     align?: 'left' | 'right'  // For small widgets only
     pinned?: boolean
+    pluginId?: string // For external plugins
 }
 
 export const widgetInfo: Record<WidgetType, { icon: string; displayName: string; defaultSize: WidgetSize }> = {
     music: { icon: '🎵', displayName: 'Music', defaultSize: 'medium' },
     calendar: { icon: '📅', displayName: 'Calendar', defaultSize: 'small' },
-    weather: { icon: '⛅', displayName: 'Weather', defaultSize: 'small' },
     cpu: { icon: '💻', displayName: 'CPU Stats', defaultSize: 'medium' },
     clock: { icon: '🕐', displayName: 'Clock', defaultSize: 'small' },
     shortcuts: { icon: '🔗', displayName: 'Shortcuts', defaultSize: 'medium' },
@@ -26,6 +26,7 @@ export const widgetInfo: Record<WidgetType, { icon: string; displayName: string;
     launcher: { icon: '🚀', displayName: 'Launcher', defaultSize: 'medium' },
     focus: { icon: '🌙', displayName: 'Focus', defaultSize: 'small' },
     timer: { icon: '⏱️', displayName: 'Timer', defaultSize: 'small' },
+    'external-plugin': { icon: '🧩', displayName: 'Plugin', defaultSize: 'medium' },
 }
 
 interface WidgetState {
@@ -52,7 +53,6 @@ export const useWidgetStore = create<WidgetState>()(
             activeItems: [
                 { id: 'widget-1', type: 'music' },
                 { id: 'widget-2', type: 'calendar' },
-                { id: 'widget-3', type: 'weather' },
             ],
             widgetSizes: {},
 
@@ -201,12 +201,29 @@ interface SettingsState {
     setHotkey: (action: string, keys: string) => void
     updateCustomTheme: (updates: Partial<CustomTheme>) => void
     resetSettings: () => void
+
+    // UI State
+    isSettingsOpen: boolean
+    toggleSettings: (open?: boolean) => void
+    settingsTab: 'general' | 'appearance' | 'advanced' | 'plugins'
+    setSettingsTab: (tab: 'general' | 'appearance' | 'advanced' | 'plugins') => void
 }
 
 export const useSettingsStore = create<SettingsState>()(
     persist(
         (set, get) => ({
             theme: 'dark',
+            isSettingsOpen: false,
+            toggleSettings: (open) => {
+                const newState = open ?? !get().isSettingsOpen
+                set({ isSettingsOpen: newState })
+                if (window.electronAPI) {
+                    window.electronAPI.setSettingsOpen(newState)
+                }
+            },
+            settingsTab: 'general',
+            setSettingsTab: (tab) => set({ settingsTab: tab }),
+
             showBattery: true,
             launchAtLogin: false,
             autoHide: true,
@@ -424,13 +441,20 @@ export const useClipboardStore = create<ClipboardState>()(
 interface PomodoroState {
     timeLeft: number
     isRunning: boolean
-    mode: 'work' | 'break' | 'long-break'
+    mode: 'work' | 'break'
     sessions: number
-    config: { work: number, break: number, longBreak: number }
+    config: {
+        work: number,
+        break: number,
+        reminderEnabled: boolean,
+        reminderInterval: number
+        workReminderEnabled: boolean
+    }
     tick: () => void
     toggle: () => void
     reset: () => void
-    setMode: (mode: 'work' | 'break' | 'long-break') => void
+    setMode: (mode: 'work' | 'break') => void
+    updateConfig: (config: Partial<{ work: number, break: number, reminderEnabled: boolean, reminderInterval: number, workReminderEnabled: boolean }>) => void
 }
 
 export const usePomodoroStore = create<PomodoroState>()((set) => ({
@@ -438,15 +462,79 @@ export const usePomodoroStore = create<PomodoroState>()((set) => ({
     isRunning: false,
     mode: 'work',
     sessions: 0,
-    config: { work: 25 * 60, break: 5 * 60, longBreak: 15 * 60 },
+    config: {
+        work: 25 * 60,
+        break: 5 * 60,
+        reminderEnabled: false,
+        reminderInterval: 30 * 60,
+        workReminderEnabled: true
+    },
     tick: () => set((state) => {
         if (!state.isRunning) return state
-        if (state.timeLeft <= 0) return { isRunning: false }
+
+        // Timer complete
+        if (state.timeLeft <= 0) {
+            if (window.electronAPI) {
+                if (state.mode === 'work') {
+                    window.electronAPI.sendNotification({
+                        title: 'Focus Complete',
+                        body: 'Great job! Time for a break.',
+                    })
+                } else if (state.mode === 'break' && state.config.workReminderEnabled) {
+                    window.electronAPI.sendNotification({
+                        title: 'Break Over',
+                        body: 'Time to get back to work!',
+                    })
+                } else if (state.mode === 'break' && !state.config.workReminderEnabled) {
+                    // Still notify if disabled? Or stay silent?
+                    // Usually silent or generic. Let's send generic if user disabled the specific "Get back to work"
+                    // Actually, if disabled, maybe they don't want the "Get back to work" tone, but still want to know it's done. 
+                    // Let's assume if disabled, we send generic "Break Finished".
+                    window.electronAPI.sendNotification({
+                        title: 'Break Finished',
+                        body: 'Your break timer has ended.',
+                    })
+                }
+            }
+            return { isRunning: false }
+        }
+
+        // Check for reminder (Focus Interval)
+        if (state.mode === 'work' && state.config.reminderEnabled && state.config.reminderInterval > 0) {
+            const totalDuration = state.config.work
+            const elapsed = totalDuration - state.timeLeft
+
+            // Avoid notifying at start (elapsed=0)
+            if (elapsed > 0 && elapsed % state.config.reminderInterval === 0) {
+                if (window.electronAPI) {
+                    window.electronAPI.sendNotification({
+                        title: 'Focus Reminder',
+                        body: `You are ${Math.floor(elapsed / 60)} minutes into your session. Stay focused!`,
+                    })
+                }
+            }
+        }
+
         return { timeLeft: state.timeLeft - 1 }
     }),
     toggle: () => set((state) => ({ isRunning: !state.isRunning })),
-    reset: () => set((state) => ({ timeLeft: state.mode === 'long-break' ? state.config.longBreak : state.config[state.mode], isRunning: false })),
-    setMode: (mode) => set((state) => ({ mode, timeLeft: mode === 'long-break' ? state.config.longBreak : state.config[mode], isRunning: false })),
+    reset: () => set((state) => ({ timeLeft: state.config[state.mode], isRunning: false })),
+    setMode: (mode) => set((state) => ({ mode, timeLeft: state.config[mode], isRunning: false })),
+    updateConfig: (newConfig) => set((state) => {
+        const updatedConfig = { ...state.config, ...newConfig }
+        let newTimeLeft = state.timeLeft
+
+        // If not running, immediately reflect changes to the current mode's duration
+        if (!state.isRunning) {
+            if (state.mode === 'work' && newConfig.work !== undefined) {
+                newTimeLeft = newConfig.work
+            } else if (state.mode === 'break' && newConfig.break !== undefined) {
+                newTimeLeft = newConfig.break
+            }
+        }
+
+        return { config: updatedConfig, timeLeft: newTimeLeft }
+    }),
 }))
 
 // Quick Note Store
@@ -693,7 +781,31 @@ export const useTimerStore = create<TimerState>()(
             totalTime: 60,
             tick: () => set((state) => {
                 if (!state.isRunning) return state
-                if (state.timeLeft <= 0) return { isRunning: false }
+
+                // Finished
+                if (state.timeLeft <= 0) {
+                    if (window.electronAPI) {
+                        try {
+                            window.electronAPI.sendNotification({
+                                title: 'Timer Done',
+                                body: 'Your timer has finished.'
+                            })
+                            // Play sound (Base64 Beep to avoid network/path issues)
+                            const beep = 'data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YUzvT18AAAAAAP//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////';
+                            new Audio(beep).play().catch(console.error);
+
+                            window.electronAPI.sendNotification({
+                                title: 'Timer Done',
+                                body: 'Your timer has finished.'
+                            }).catch(console.error)
+
+                        } catch (e) {
+                            console.error('Timer finish failed', e)
+                        }
+                    }
+                    return { isRunning: false, timeLeft: 0 }
+                }
+
                 return { timeLeft: state.timeLeft - 1 }
             }),
             toggle: () => set((state) => ({ isRunning: !state.isRunning })),
@@ -727,3 +839,190 @@ export const useFocusStore = create<FocusState>()(
         { name: 'notchdrop-focus' }
     )
 )
+
+// Calendar Store
+export interface CalendarEvent {
+    id: string
+    title: string
+    time: string
+    color: string
+}
+
+interface CalendarState {
+    events: CalendarEvent[]
+    addEvent: (title: string, time: string, color: string) => void
+    removeEvent: (id: string) => void
+}
+
+export const useCalendarStore = create<CalendarState>()(
+    persist(
+        (set) => ({
+            events: [
+                { id: '1', time: '10:00 AM', title: 'Team Standup', color: '#3b82f6' },
+                { id: '2', time: '2:00 PM', title: 'Design Review', color: '#8b5cf6' },
+                { id: '3', time: '4:30 PM', title: 'Wrap Up', color: '#10b981' },
+            ],
+            addEvent: (title, time, color) => {
+                set((state) => {
+                    const id = `evt-${Date.now()}`
+                    return { events: [...state.events, { id, title, time, color }] }
+                })
+            },
+            removeEvent: (id) => {
+                set((state) => ({
+                    events: state.events.filter(e => e.id !== id)
+                }))
+            }
+        }),
+        { name: 'notchdrop-calendar' }
+    )
+)
+
+// --- Plugin Store ---
+export interface PluginItem {
+    id: string
+    name: string
+    description?: string
+    version?: string
+    author?: string
+    path: string
+    folderName: string
+    main?: string     // HTML file for widget
+    settings?: string // HTML file for settings
+    enabled: boolean
+}
+
+interface PluginStore {
+    plugins: PluginItem[]
+    hasFetched: boolean
+    fetchPlugins: () => Promise<void>
+    togglePlugin: (id: string) => void
+    installPlugin: (path: string) => Promise<boolean>
+    deletePlugin: (id: string) => Promise<void>
+    openSettings: (plugin: PluginItem) => void
+}
+
+export const usePluginStore = create<PluginStore>()(
+    persist(
+        (set, get) => ({
+            plugins: [],
+            hasFetched: false,
+
+            fetchPlugins: async () => {
+                if (!window.electronAPI) return
+                try {
+                    await window.electronAPI.ensurePluginsDir()
+                    const plugins = await window.electronAPI.getPlugins()
+
+                    set((state) => {
+                        // Merge with existing state to preserve 'enabled' status
+                        const merged = plugins.map((p: any) => {
+                            const existing = state.plugins.find(ep => ep.id === p.id)
+                            return {
+                                ...p,
+                                enabled: existing ? existing.enabled : false
+                            }
+                        })
+                        return { plugins: merged, hasFetched: true }
+                    })
+
+                    // Link with WidgetStore to ensure consistency
+                    // If a plugin was deleted from disk, remove its widget
+                    const { activeItems, setActiveItems } = useWidgetStore.getState()
+                    const validPluginIds = new Set(plugins.map(p => p.id))
+
+                    const newActiveItems = activeItems.filter(item => {
+                        if (item.type === 'external-plugin') {
+                            return validPluginIds.has(item.pluginId!)
+                        }
+                        return true
+                    })
+
+                    if (newActiveItems.length !== activeItems.length) {
+                        setActiveItems(newActiveItems)
+                    }
+                } catch (e) {
+                    console.error('Failed to fetch plugins', e)
+                }
+            },
+
+            togglePlugin: (id) => {
+                set((state) => {
+                    const plugin = state.plugins.find(p => p.id === id)
+                    if (!plugin) return state
+
+                    const newEnabled = !plugin.enabled
+
+                    // Sync with WidgetStore
+                    const { activeItems, setActiveItems, widgetSizes } = useWidgetStore.getState()
+
+                    if (newEnabled && plugin.main) {
+                        // Add widget if it has a main view
+                        // Check if already exists to avoid dupes
+                        const exists = activeItems.some(i => i.type === 'external-plugin' && i.pluginId === id)
+                        if (!exists) {
+                            setActiveItems([...activeItems, {
+                                id: `plugin-${id}`,
+                                type: 'external-plugin',
+                                pluginId: id
+                            }])
+                        }
+                    } else if (!newEnabled) {
+                        // Remove widget
+                        setActiveItems(activeItems.filter(i => !(i.type === 'external-plugin' && i.pluginId === id)))
+                    }
+
+                    return {
+                        plugins: state.plugins.map(p =>
+                            p.id === id ? { ...p, enabled: newEnabled } : p
+                        )
+                    }
+                })
+            },
+
+            installPlugin: async (path) => {
+                if (!window.electronAPI) return false
+                const res = await window.electronAPI.installPlugin(path)
+                if (res.success) {
+                    await get().fetchPlugins()
+                    return true
+                }
+                return false
+            },
+
+            deletePlugin: async (id) => {
+                if (!window.electronAPI) return
+                const plugin = get().plugins.find(p => p.id === id)
+                if (!plugin) return
+
+                // Optimistic UI update or wait? Let's wait.
+                // We need the folder name. 'plugin.folderName' was added in the backend get-plugins
+                // Let's ensure PluginItem has folderName
+                const res = await window.electronAPI.deletePlugin(plugin.folderName)
+                if (res.success) {
+                    set((state) => ({
+                        plugins: state.plugins.filter(p => p.id !== id)
+                    }))
+
+                    // Also remove widget if active
+                    const { activeItems, setActiveItems } = useWidgetStore.getState()
+                    setActiveItems(activeItems.filter(i => !(i.type === 'external-plugin' && i.pluginId === id)))
+                } else {
+                    console.error('Failed to delete plugin:', res.error)
+                }
+            },
+
+            openSettings: (plugin) => {
+                if (!window.electronAPI || !plugin.settings) return
+                const fullPath = plugin.path + '\\' + plugin.settings // simplified path join
+                window.electronAPI.openPluginSettings(fullPath, plugin.name)
+            }
+        }),
+        {
+            name: 'notchdrop-plugins',
+            partialize: (state) => ({ plugins: state.plugins.map(p => ({ id: p.id, enabled: p.enabled })) }) // Only persist enabled state if possible, but actually we need to persist everything or just enabled state and re-merge.
+            // Simplified: Persist everything for now.
+        }
+    )
+)
+

@@ -238,7 +238,6 @@ button:disabled {
 .widget-card:hover {
   background: rgba(35, 35, 40, 0.9);
   border-color: rgba(255, 255, 255, 0.2);
-  transform: scale(1.01);
 }
 
 [data-theme="frosted"] .widget-card:hover {

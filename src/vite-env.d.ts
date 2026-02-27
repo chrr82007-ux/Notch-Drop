@@ -28,5 +28,13 @@ interface Window {
         openExternal: (url: string) => Promise<void>
         openAuthWindow: (url: string) => Promise<void>
         startDrag: (path: string) => void
+        sendNotification: (options: { title: string, body: string }) => Promise<void>
+
+        // Plugins
+        ensurePluginsDir: () => Promise<string>
+        getPlugins: () => Promise<any[]>
+        installPlugin: (path: string) => Promise<{ success: boolean, error?: string }>
+        deletePlugin: (folderName: string) => Promise<{ success: boolean, error?: string }>
+        openPluginSettings: (settingsPath: string, pluginName: string) => Promise<void>
     }
 }

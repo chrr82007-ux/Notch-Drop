@@ -1,11 +1,11 @@
 {
-  "name": "windows-notch",
+  "name": "windrop",
   "version": "1.2.0",
-  "author": "NotchDrop Team",
-  "description": "NotchDrop for Windows - A macOS-style notch widget system",
+  "author": "Windrop Team",
+  "description": "Windrop for Windows - A macOS-style notch widget system",
   "repository": {
     "type": "git",
-    "url": "https://github.com/chrr82007-ux/Notch-Drop.git"
+    "url": "https://github.com/chrr82007-ux/Windrop.git"
   },
   "main": "electron/main.js",
   "scripts": {

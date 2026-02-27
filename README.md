@@ -1,10 +1,10 @@
-# NotchDrop for Windows (Public Beta) 🎚️
+# Windrop for Windows (Public Beta) 🎚️
 
 > **Note:** This project is currently in **Public Beta**. Features are active, but you may encounter bugs. Your feedback is highly appreciated!
 
-NotchDrop brings the sleek, dynamic utility of the macOS "Dynamic Island" to Windows. It transforms the top of your screen into a smart, interactive hub for your widgets, media controls, and system information.
+Windrop brings the sleek, dynamic utility of the macOS "Dynamic Island" to Windows. It transforms the top of your screen into a smart, interactive hub for your widgets, media controls, and system information.
 
-![NotchDrop Banner](https://via.placeholder.com/1000x400?text=NotchDrop+Beta)
+![Windrop Banner](https://via.placeholder.com/1000x400?text=Windrop+Beta)
 *(Screenshots coming soon)*
 
 ## ✨ Key Features
@@ -36,9 +36,9 @@ NotchDrop brings the sleek, dynamic utility of the macOS "Dynamic Island" to Win
 
 ## 🚀 How to Install
 
-1. Navigate to the **[Releases](https://github.com/chrr82007-ux/Notch-Drop/releases)** page.
-2. Download the latest installer: `windows-notch-Setup.exe`.
-3. Run the installer. NotchDrop will launch automatically.
+1. Navigate to the **[Releases](https://github.com/chrr82007-ux/Windrop/releases)** page.
+2. Download the latest installer: `Windrop-Setup.exe`.
+3. Run the installer. Windrop will launch automatically.
     - *Note: Since this is a beta app, Windows SmartScreen may warn you. Click "More Info" -> "Run Anyway".*
 
 ## 🛠️ Building from Source
@@ -48,8 +48,8 @@ If you're a developer and want to contribute or build it yourself:
 1. **Clone the Repo**
 
     ```bash
-    git clone https://github.com/chrr82007-ux/Notch-Drop.git
-    cd Notch-Drop
+    git clone https://github.com/chrr82007-ux/Windrop.git
+    cd Windrop
     ```
 
 2. **Install Dependencies**

@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import NotchView from './components/NotchView'
 import SettingsView from './components/SettingsView'
-import { useThemeStore } from './stores'
+import { useThemeStore, usePomodoroStore } from './stores'
 
 // Optimized spring config for butter-smooth animations
 const SMOOTH_SPRING = {
@@ -25,16 +25,15 @@ const FAST_SPRING = {
 
 export default function App() {
     const [isExpanded, setIsExpanded] = useState(true)
-    const [showSettings, setShowSettings] = useState(false)
     const containerRef = useRef<HTMLDivElement>(null)
     const collapseTimeoutRef = useRef<number | null>(null)
     const isAnimatingRef = useRef(false)
     const [justOpened, setJustOpened] = useState(false)
-    const { theme, autoHide, notchWidth, expandedWidth, textScaling } = useThemeStore()
+    const { theme, autoHide, notchWidth, expandedWidth, textScaling, isSettingsOpen, toggleSettings } = useThemeStore()
     const prefersReducedMotion = useReducedMotion()
 
     const isExpandedRef = useRef(isExpanded)
-    const showSettingsRef = useRef(showSettings)
+    const showSettingsRef = useRef(isSettingsOpen)
 
     useLayoutEffect(() => {
         document.documentElement.setAttribute('data-theme', theme)
@@ -43,8 +42,18 @@ export default function App() {
 
     useEffect(() => {
         isExpandedRef.current = isExpanded
-        showSettingsRef.current = showSettings
-    }, [isExpanded, showSettings])
+        showSettingsRef.current = isSettingsOpen
+    }, [isExpanded, isSettingsOpen])
+
+    // Global Pomodoro Ticker
+    useEffect(() => {
+        const interval = setInterval(() => {
+            if (usePomodoroStore.getState().isRunning) {
+                usePomodoroStore.getState().tick()
+            }
+        }, 1000)
+        return () => clearInterval(interval)
+    }, [])
 
     useEffect(() => {
         const timeoutId = setTimeout(() => {
@@ -63,7 +72,7 @@ export default function App() {
         setIsExpanded(expanded)
 
         if (!expanded) {
-            setShowSettings(false)
+            toggleSettings(false)
         }
 
         if (window.electronAPI) {
@@ -73,14 +82,11 @@ export default function App() {
         setTimeout(() => {
             isAnimatingRef.current = false
         }, 300)
-    }, [])
+    }, [toggleSettings])
 
     const handleSetSettings = useCallback(async (open: boolean) => {
-        setShowSettings(open)
-        if (window.electronAPI) {
-            await window.electronAPI.setSettingsOpen(open)
-        }
-    }, [])
+        toggleSettings(open)
+    }, [toggleSettings])
 
     const clearCollapseTimeout = useCallback(() => {
         if (collapseTimeoutRef.current) {
@@ -106,13 +112,13 @@ export default function App() {
     }, [isExpanded, clearCollapseTimeout, handleSetExpanded])
 
     useEffect(() => {
-        if (!showSettings && isExpanded) {
+        if (!isSettingsOpen && isExpanded) {
             const isMouseIn = containerRef.current?.matches(':hover')
             if (!isMouseIn) {
                 handleMouseLeave()
             }
         }
-    }, [showSettings, isExpanded, handleMouseLeave])
+    }, [isSettingsOpen, isExpanded, handleMouseLeave])
 
     const [isVisible, setIsVisible] = useState(false)
 
@@ -165,14 +171,14 @@ export default function App() {
         >
             <NotchView
                 isExpanded={isExpanded}
-                showSettings={showSettings}
-                onToggleSettings={() => handleSetSettings(!showSettings)}
+                showSettings={isSettingsOpen}
+                onToggleSettings={() => handleSetSettings(!isSettingsOpen)}
                 onClose={() => handleSetExpanded(false)}
                 instant={justOpened}
             />
 
             <AnimatePresence mode="popLayout">
-                {showSettings && (
+                {isSettingsOpen && (
                     <motion.div
                         initial={{ opacity: 0, x: 30, scale: 0.95 }}
                         animate={{ opacity: 1, x: 0, scale: 1 }}

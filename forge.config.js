@@ -15,7 +15,7 @@ module.exports = {
     {
       name: '@electron-forge/maker-squirrel',
       config: {
-        setupExe: 'NotchDrop-Setup.exe'
+        setupExe: 'Windrop-Setup.exe'
       },
     },
     {

@@ -1,16 +1,14 @@
-import { useState } from 'react'
-import { useThemeStore, useWidgetStore, widgetInfo, WidgetType } from '../stores'
+import React, { useState, useEffect } from 'react'
+import { useThemeStore, useSystemStore, useWidgetStore, widgetInfo, WidgetType, usePomodoroStore, usePluginStore } from '../stores'
 import { useAiStore, useAiViewStore } from './AiView'
+import { motion, AnimatePresence } from 'framer-motion'
+import PluginSettingsModal from './PluginSettingsModal'
 
 interface SettingsViewProps {
     onClose: () => void
 }
 
-type Tab = 'general' | 'appearance' | 'advanced'
-
 export default function SettingsView({ onClose }: SettingsViewProps) {
-    const [activeTab, setActiveTab] = useState<Tab>('general')
-
     // Theme Store
     const {
         theme, setTheme,
@@ -31,11 +29,62 @@ export default function SettingsView({ onClose }: SettingsViewProps) {
         maxClipboardHistory, setMaxClipboardHistory,
         animationSpeed, setAnimationSpeed,
         customTheme, updateCustomTheme,
-        resetSettings
+        resetSettings,
+        settingsTab, setSettingsTab
     } = useThemeStore()
+
+    // Alias for shorter usage locally
+    const activeTab = settingsTab
+    const setActiveTab = setSettingsTab
 
     // Widget Store
     const { isWidgetActive, toggleWidget } = useWidgetStore()
+
+    // Pomodoro Store
+    const { config, updateConfig } = usePomodoroStore()
+
+    // Plugin Store
+    const { plugins, fetchPlugins, togglePlugin, installPlugin, deletePlugin } = usePluginStore()
+    const [dragActive, setDragActive] = useState(false)
+    const [configuringPluginId, setConfiguringPluginId] = useState<string | null>(null)
+
+    // Fetch plugins on mount
+    useEffect(() => {
+        fetchPlugins()
+    }, [])
+
+    const handleDrag = (e: React.DragEvent) => {
+        e.preventDefault()
+        e.stopPropagation()
+        if (e.type === 'dragenter' || e.type === 'dragover') {
+            setDragActive(true)
+        } else if (e.type === 'dragleave') {
+            setDragActive(false)
+        }
+    }
+
+    const handleDrop = async (e: React.DragEvent) => {
+        e.preventDefault()
+        e.stopPropagation()
+        setDragActive(false)
+
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+            const file = e.dataTransfer.files[0] as any
+            const path = file.path
+            // Check if it's a directory (naive check, backend handles validation)
+            if (path) {
+                const success = await installPlugin(path)
+                if (success) {
+                    // Maybe show a toast?
+                    console.log('Plugin installed')
+                } else {
+                    console.error('Plugin install failed')
+                }
+            }
+        }
+    }
+
+    const configuringPlugin = plugins.find(p => p.id === configuringPluginId)
 
     // Safe fallbacks
     const safeCustomTheme = customTheme || {
@@ -87,13 +136,16 @@ export default function SettingsView({ onClose }: SettingsViewProps) {
                 {/* Tabs */}
                 <div style={{
                     display: 'flex',
-                    gap: 8,
+                    gap: 2,
                     paddingBottom: 16,
-                    borderBottom: '1px solid rgba(255,255,255,0.1)'
+                    borderBottom: '1px solid rgba(255,255,255,0.1)',
+                    overflowX: 'auto',
+                    scrollbarWidth: 'none'
                 }}>
                     <TabButton active={activeTab === 'general'} onClick={() => setActiveTab('general')} icon="⚙️" label="General" />
-                    <TabButton active={activeTab === 'appearance'} onClick={() => setActiveTab('appearance')} icon="🎨" label="Appearance" />
+                    <TabButton active={activeTab === 'appearance'} onClick={() => setActiveTab('appearance')} icon="🎨" label="Design" />
                     <TabButton active={activeTab === 'advanced'} onClick={() => setActiveTab('advanced')} icon="⚡" label="Advanced" />
+                    <TabButton active={activeTab === 'plugins'} onClick={() => setActiveTab('plugins')} icon="🧩" label="Plugins" />
                 </div>
             </div>
 
@@ -121,6 +173,71 @@ export default function SettingsView({ onClose }: SettingsViewProps) {
                                         onChange={() => toggleWidget(type)}
                                     />
                                 ))}
+                            </div>
+                        </SettingsSection>
+
+                        <SettingsSection title="Timers (Minutes)">
+                            <SettingsSlider
+                                label="Focus Duration"
+                                value={config.work / 60}
+                                min={15} max={180}
+                                step={15}
+                                onChange={(v) => updateConfig({ work: Math.max(1, Math.round(v)) * 60 })}
+                                formatValue={(v) => {
+                                    if (v < 60) return `${v}m`
+                                    const h = Math.floor(v / 60)
+                                    const m = v % 60
+                                    return m > 0 ? `${h}h ${m}m` : `${h}h`
+                                }}
+                            />
+                            <SettingsSlider
+                                label="Break Duration"
+                                value={config.break / 60}
+                                min={1} max={60}
+                                onChange={(v) => updateConfig({ break: Math.max(1, Math.round(v)) * 60 })}
+                                unit="m"
+                            />
+                        </SettingsSection>
+
+                        <SettingsSection title="Reminders">
+                            <SettingsToggle
+                                icon="🔔"
+                                label="Focus Interval"
+                                checked={config.reminderEnabled || false}
+                                onChange={(v) => updateConfig({ reminderEnabled: v })}
+                            />
+                            {(config.reminderEnabled) && (
+                                <div style={{ marginTop: 12 }}>
+                                    <SettingsSlider
+                                        label="Remind Every"
+                                        value={(config.reminderInterval || 1800) / 60}
+                                        min={10} max={120}
+                                        step={5}
+                                        onChange={(v) => updateConfig({ reminderInterval: Math.max(5, Math.round(v)) * 60 })}
+                                        unit="m"
+                                    />
+                                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', marginTop: 8, paddingLeft: 4 }}>
+                                        Receive a notification to check in during long focus sessions.
+                                    </div>
+                                </div>
+                            )}
+
+                            <div style={{ height: 16 }} />
+
+                            <SettingsToggle
+                                icon="💼"
+                                label="Get Back to Work"
+                                checked={config.workReminderEnabled ?? true}
+                                onChange={(v) => updateConfig({ workReminderEnabled: v })}
+                            />
+                            <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', marginTop: 6, paddingLeft: 38 }}>
+                                Notification when your break time ends.
+                            </div>
+                        </SettingsSection>
+
+                        <SettingsSection title="Note">
+                            <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.6)', lineHeight: 1.5 }}>
+                                Changes apply to the next timer session. Reset the current timer in the widget to apply changes immediately.
                             </div>
                         </SettingsSection>
 
@@ -257,7 +374,183 @@ export default function SettingsView({ onClose }: SettingsViewProps) {
                         </div>
                     </>
                 )}
+                {/* PLUGINS TAB */}
+                {activeTab === 'plugins' && (
+                    <div
+                        style={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 16, position: 'relative' }}
+                        onDragEnter={handleDrag}
+                        onDragLeave={handleDrag}
+                        onDragOver={handleDrag}
+                        onDrop={handleDrop}
+                    >
+                        {/* Header with Refresh */}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 4px' }}>
+                            <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)' }}>
+                                Drag & Drop plugin folders here
+                            </div>
+                            <button
+                                onClick={fetchPlugins}
+                                style={{
+                                    background: 'rgba(255,255,255,0.1)',
+                                    border: 'none',
+                                    color: 'white',
+                                    padding: '6px 10px',
+                                    borderRadius: 6,
+                                    fontSize: 12,
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 6
+                                }}
+                            >
+                                <span>↻</span> Refresh
+                            </button>
+                        </div>
+
+                        {/* Drag Overlay */}
+                        <AnimatePresence>
+                            {dragActive && (
+                                <motion.div
+                                    initial={{ opacity: 0 }}
+                                    animate={{ opacity: 1 }}
+                                    exit={{ opacity: 0 }}
+                                    style={{
+                                        position: 'absolute',
+                                        inset: 0,
+                                        background: 'rgba(37, 99, 235, 0.9)',
+                                        borderRadius: 12,
+                                        zIndex: 50,
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        flexDirection: 'column',
+                                        color: 'white',
+                                        backdropFilter: 'blur(4px)'
+                                    }}
+                                >
+                                    <span style={{ fontSize: 40 }}>📂</span>
+                                    <span style={{ fontWeight: 600, marginTop: 10 }}>Drop Plugin Folder Here</span>
+                                </motion.div>
+                            )}
+                        </AnimatePresence>
+
+                        {/* Plugin List */}
+                        <div style={{ flex: 1, overflowY: 'auto', paddingRight: 4, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                            {plugins.length === 0 ? (
+                                <div style={{
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    height: '100%',
+                                    opacity: 0.5,
+                                    gap: 10
+                                }}>
+                                    <span style={{ fontSize: 32 }}>🧩</span>
+                                    <span style={{ color: 'white', fontWeight: 500 }}>No Plugins Installed</span>
+                                    <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.6)', textAlign: 'center', maxWidth: 200 }}>
+                                        Drag and drop a plugin folder here to install.
+                                    </span>
+                                </div>
+                            ) : (
+                                plugins.map(plugin => (
+                                    <div key={plugin.id} style={{
+                                        background: 'rgba(255,255,255,0.05)',
+                                        borderRadius: 12,
+                                        padding: 12,
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: 12
+                                    }}>
+                                        <div style={{
+                                            width: 40, height: 40,
+                                            background: 'rgba(255,255,255,0.1)',
+                                            borderRadius: 8,
+                                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                            fontSize: 20
+                                        }}>
+                                            🧩
+                                        </div>
+                                        <div style={{ flex: 1 }}>
+                                            <div style={{ fontWeight: 500, color: 'white', fontSize: 13 }}>{plugin.name}</div>
+                                            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>v{plugin.version || '1.0'} • {plugin.author || 'Unknown'}</div>
+                                        </div>
+
+                                        {/* Settings Button */}
+                                        {plugin.settings && (
+                                            <button
+                                                onClick={() => setConfiguringPluginId(plugin.id)}
+                                                style={{
+                                                    background: 'none',
+                                                    border: 'none',
+                                                    color: 'rgba(255,255,255,0.6)',
+                                                    cursor: 'pointer',
+                                                    padding: 6,
+                                                    borderRadius: 6,
+                                                    transition: 'all 0.2s',
+                                                }}
+                                                onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255,255,255,0.1)'}
+                                                onMouseLeave={(e) => e.currentTarget.style.background = 'none'}
+                                                title="Plugin Settings"
+                                            >
+                                                ⚙️
+                                            </button>
+                                        )}
+
+                                        {/* Delete Button */}
+                                        <button
+                                            onClick={() => {
+                                                if (window.confirm(`Are you sure you want to delete "${plugin.name}"?`)) {
+                                                    deletePlugin(plugin.id)
+                                                }
+                                            }}
+                                            style={{
+                                                background: 'none',
+                                                border: 'none',
+                                                color: 'rgba(255,69,58,0.7)', // Red tint
+                                                cursor: 'pointer',
+                                                padding: 6,
+                                                borderRadius: 6,
+                                                transition: 'all 0.2s',
+                                            }}
+                                            onMouseEnter={(e) => {
+                                                e.currentTarget.style.background = 'rgba(255,69,58,0.1)'
+                                                e.currentTarget.style.color = 'rgb(255,69,58)'
+                                            }}
+                                            onMouseLeave={(e) => {
+                                                e.currentTarget.style.background = 'none'
+                                                e.currentTarget.style.color = 'rgba(255,69,58,0.7)'
+                                            }}
+                                            title="Delete Plugin"
+                                        >
+                                            🗑️
+                                        </button>
+
+                                        {/* Toggle */}
+                                        <SettingsToggle
+                                            checked={plugin.enabled}
+                                            onChange={() => togglePlugin(plugin.id)}
+                                            label=""
+                                            icon="" // Invisible/Empty icon
+                                        />
+                                    </div>
+                                ))
+                            )}
+                        </div>
+                    </div>
+                )}
             </div>
+
+            {/* Modal Portal - Rendered at top level via absolute positioning within the relative container or using a Portal if needed.
+                Simple absolute here works if the container handles z-index well. */}
+            <AnimatePresence>
+                {configuringPlugin && (
+                    <PluginSettingsModal
+                        plugin={configuringPlugin}
+                        onClose={() => setConfiguringPluginId(null)}
+                    />
+                )}
+            </AnimatePresence>
         </div>
     )
 }
@@ -270,19 +563,20 @@ function TabButton({ active, onClick, icon, label }: { active: boolean, onClick:
             onClick={onClick}
             style={{
                 flex: 1,
-                padding: '8px 12px',
+                padding: '6px 8px',
                 borderRadius: 99,
                 background: active ? 'rgba(255, 255, 255, 0.15)' : 'transparent',
                 border: 'none',
                 color: active ? 'white' : 'rgba(255, 255, 255, 0.5)',
-                fontSize: 13,
+                fontSize: 11,
                 fontWeight: 600,
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 6,
+                gap: 4,
                 transition: 'all 0.2s',
+                whiteSpace: 'nowrap'
             }}
         >
             <span>{icon}</span> {label}
@@ -387,12 +681,13 @@ function HotkeyRow({ label, value }: { label: string, value: string }) {
     )
 }
 
-function SettingsSlider({ label, value, min, max, step = 1, unit = '', onChange }: { label: string, value: number, min: number, max: number, step?: number, unit?: string, onChange: (v: number) => void }) {
+function SettingsSlider({ label, value, min, max, step = 1, unit = '', onChange, formatValue }: { label: string, value: number, min: number, max: number, step?: number, unit?: string, onChange: (v: number) => void, formatValue?: (v: number) => string }) {
+    const displayValue = formatValue ? formatValue(value) : `${Math.round(value * 100) / 100}${unit}`
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
                 <span style={{ color: 'rgba(255,255,255,0.7)' }}>{label}</span>
-                <span style={{ color: 'rgba(255,255,255,0.9)', fontWeight: 600 }}>{Math.round(value * 100) / 100}{unit}</span>
+                <span style={{ color: 'rgba(255,255,255,0.9)', fontWeight: 600 }}>{displayValue}</span>
             </div>
             <input
                 type="range"
